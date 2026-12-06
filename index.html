@@ -327,6 +327,23 @@ const TESS=abs('lib/tesseract/tesseract.min.js');
 const KURO=abs('lib/kuromoji/kuromoji.js');
 const KDIC='lib/kuromoji/dict/'; // kuromoji は http:// を壊すので相対パスで渡す
 const QRLIB=abs('lib/qrcode.js');
+// 通信が遅い・切れやすい学校のネットでも使えるように、大きいファイルは先に1つずつダウンロードして
+// （切れたら自動でやり直し）、sw.js が端末に保存する。保存できた分は次に続きから。
+const SIMD=(()=>{try{return WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]))}catch(e){return false}})();
+async function fetchRetry(url,tries=5){
+  let last;
+  for(let i=0;i<tries;i++){
+    try{const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status);await r.arrayBuffer();return}
+    catch(e){last=e;await new Promise(ok=>setTimeout(ok,1500*(i+1)))}
+  }
+  throw last;
+}
+const fetched=new Set();
+async function prefetch(urls,onp){
+  const todo=urls.filter(u=>!fetched.has(u));
+  for(let i=0;i<todo.length;i++){onp&&onp(i,todo.length);await fetchRetry(todo[i]);fetched.add(todo[i])}
+}
+const KFILES=['base','cc','check','tid','tid_map','tid_pos','unk','unk_char','unk_compat','unk_invoke','unk_map','unk_pos'].map(n=>abs(KDIC+n+'.dat.gz'));
 const LS_SET='yomitomo.set.v1', LS_DOCS='yomitomo.docs.v1';
 const ICON={play:'<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',pause:'<svg viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg>'};
 const SAMPLE={title:'ためしの文（数学）',text:'1次方程式の解き方\n(1) 2x+3=7 を解きなさい。\n両辺から3をひくと、2x=4 になります。両辺を2でわると、x=2 です。\n(2) 円の面積は、半径×半径×π で求められます。半径が3cmの円の面積は 9π cm² です。\n(3) 3/4 と 0.75 は同じ大きさです。√9 は 3 になります。'};
@@ -389,7 +406,7 @@ function needTok(){
   if(tok)return Promise.resolve(tok);
   if(tokP)return tokP;
   toast('ふりがな用の辞書を読みこみ中…（はじめだけ少し時間がかかります）',6000);
-  tokP=loadScript(KURO).then(()=>new Promise((ok,ng)=>kuromoji.builder({dicPath:KDIC}).build((e,t)=>e?ng(e):ok(t))))
+  tokP=prefetch([KURO,...KFILES],(i,n)=>toast(`ふりがな用の辞書をダウンロード中… ${i+1}/${n}（はじめの1回だけ）`,60000)).then(()=>loadScript(KURO)).then(()=>new Promise((ok,ng)=>kuromoji.builder({dicPath:KDIC}).build((e,t)=>e?ng(e):ok(t))))
     .then(t=>{tok=t;if(doc)renderText();toast('準備ができました');return t})
     .catch(e=>{console.error(e);tokP=null;S.furi=S.waka=false;saveS();syncSet();toast('辞書を読みこめませんでした。ネットにつながっているか確かめてください',4500)});
   return tokP;
@@ -700,6 +717,9 @@ $('#doOcr').onclick=async()=>{
     disp.getContext('2d').drawImage(crop,0,0,disp.width,disp.height);const img=disp.toDataURL('image/jpeg',.85);
     const pre=preprocess(crop);
     const vert=S.vertical,lang=vert?'jpn_vert':'jpn';
+    await prefetch([TESS,abs('lib/tesseract/worker.min.js'),abs(`lib/tesseract/core/tesseract-core-${SIMD?'simd-':''}lstm.wasm.js`),abs(`lib/tesseract/lang/${lang}.traineddata.gz`)],(i,n)=>{
+      bar.style.width=(3+i*4)+'%';msg.textContent=`読みとりの道具をダウンロード中…（${i+1}/${n}）はじめの1回だけです。通信が遅いと数分かかることがあります。`;
+    });
     const w=await getWorker(lang,m=>{
       if(m.status==='recognizing text'){bar.style.width=(20+m.progress*80)+'%';msg.textContent=`読みとり中… ${Math.round(m.progress*100)}%`}
       else{bar.style.width=Math.max(5,(m.progress||0)*20)+'%';msg.textContent='読みとりの準備中…（はじめて使うときは、道具の読みこみに少し時間がかかります）'}

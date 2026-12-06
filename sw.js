@@ -1,5 +1,5 @@
 // オフラインでも動くようにアプリ本体をキャッシュ（index.html を変えたら CACHE の番号を上げる）
-const CACHE='yomitomo-v1';
+const CACHE='yomitomo-v2';
 // 読みとりの道具・ふりがな辞書（lib/）は大きいので、はじめて使ったときに1回だけ保存して使い回す
 const LIB='yomitomo-lib-1';
 const ASSETS=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
