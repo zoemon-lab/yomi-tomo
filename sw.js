@@ -1,9 +1,10 @@
 // オフラインでも動くようにアプリ本体をキャッシュ（index.html を変えたら CACHE の番号を上げる）
-const CACHE='yomitomo-v3';
+const CACHE='yomitomo-v4';
 // 読みとりの道具・ふりがな辞書（lib/）は大きいので、はじめて使ったときに1回だけ保存して使い回す
 const LIB='yomitomo-lib-1';
 const ASSETS=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
-self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)));self.skipWaiting()});
+// 新しい版を入れるときは、ブラウザの一時保存（HTTPキャッシュ）を通さずに必ずサーバーから取る
+self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(u=>new Request(u,{cache:'reload'})))));self.skipWaiting()});
 // 同じドメインのほかのアプリのキャッシュは消さない
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('yomitomo-')&&k!==CACHE&&k!==LIB).map(k=>caches.delete(k)))));self.clients.claim()});
 self.addEventListener('fetch',e=>{
